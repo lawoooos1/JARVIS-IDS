@@ -7,10 +7,12 @@ import pandas as pd
 from sklearn.metrics import classification_report, confusion_matrix
 from sklearn.model_selection import train_test_split
 
+from jarvis_ids.config import load_config
 from jarvis_ids.features import FEATURE_COLUMNS, source_features, window_features
 from jarvis_ids.ingest import has_labels, has_timestamps, load_events
-from jarvis_ids.model import predict_model, save_model, train_model
+from jarvis_ids.model import compare_models, predict_model, save_model
 from jarvis_ids.rules import classify_features, rollup_sources
+from jarvis_ids.signatures import apply_allowlist
 
 
 def host_split(sources: pd.DataFrame, test_size: float = 0.2, seed: int = 42):
@@ -44,13 +46,22 @@ def _report(y_true: pd.Series, y_pred: pd.Series) -> dict:
     }
 
 
-def evaluate_dataset(input_path: str | Path, out_dir: str | Path) -> dict:
-    events = load_events(input_path)
+def evaluate_dataset(
+    input_path: str | Path,
+    out_dir: str | Path,
+    config_path: str | Path | None = None,
+) -> dict:
+    config = load_config(config_path)
+    events = apply_allowlist(load_events(input_path), config.get("allowlist_src", []))
     if not has_labels(events):
         raise ValueError("Evaluation requires an independent label column")
 
     timed = has_timestamps(events)
-    windows = classify_features(window_features(events), timed=timed)
+    windows = classify_features(
+        window_features(events, window=config.get("window", "5min")),
+        timed=timed,
+        config=config,
+    )
     sources = rollup_sources(windows)
     source_labels = source_features(events)[["src_ip", "label"]]
     sources = sources.drop(columns=["label"], errors="ignore").merge(
@@ -61,7 +72,8 @@ def evaluate_dataset(input_path: str | Path, out_dir: str | Path) -> dict:
     train = sources[sources["src_ip"].isin(train_hosts)].copy()
     test = sources[sources["src_ip"].isin(test_hosts)].copy()
 
-    model, encoder = train_model(train[FEATURE_COLUMNS], train["label"])
+    comparison = compare_models(train[FEATURE_COLUMNS], train["label"])
+    model, encoder = comparison["model"], comparison["encoder"]
     ml = predict_model(model, encoder, test[FEATURE_COLUMNS])
     test = test.join(ml)
 
@@ -74,10 +86,12 @@ def evaluate_dataset(input_path: str | Path, out_dir: str | Path) -> dict:
         "split": "source_host",
         "rules": _report(test["label"], test["attack_type"]),
         "model": _report(test["label"], test["ml_prediction"]),
+        "model_comparison": comparison["scores"],
+        "selected_model": comparison["best_model"],
         "notes": [
             "Labels come from the dataset, not from the detector.",
             "Train and test hosts do not overlap.",
-            "The model is a second opinion trained on independent labels.",
+            "The selected model is chosen by validation macro F1 on training hosts.",
         ],
     }
 

@@ -1,25 +1,52 @@
 # JARVIS-IDS
 
-## Intelligent Network Intrusion Detection System
+JARVIS-IDS is a local network intrusion detection system. It ingests CSV or PCAP traffic, scores host behavior in time windows, raises explainable alerts, stores those alerts for triage, and evaluates detection on held-out hosts.
 
-JARVIS-IDS is a Python behavior-based network intrusion detection prototype. It analyzes timestamped network events, scores source behavior in time windows, classifies likely attack patterns, and writes explainable alerts for triage.
+## Capabilities
 
-The project answers three questions:
+- CSV and PCAP ingest
+- Live capture to PCAP, then detection
+- Allowlists and configurable thresholds
+- Rule detection for port scan, network scan, brute force, beaconing, and data exfiltration
+- Signature hits for suspicious ports
+- Anomaly detection for traffic that does not match a named rule
+- Model comparison across XGBoost, random forest, and logistic regression
+- SQLite alert store with status workflow
+- Streamlit triage dashboard
+- Host-level evaluation against independent labels
 
-**What looks suspicious? What type of attack might it represent? And why was it flagged?**
+## Quick start
 
-## What it does
+```bash
+python -m pip install -r requirements.txt
+python -m jarvis_ids run --input data/network_events.csv --out artifacts
+streamlit run dashboard/app.py
+```
 
-1. Loads CSV events with timestamps, protocol, ports, bytes, packets, and duration.
-2. Builds 5-minute behavioral features for each source IP.
-3. Applies detection rules for port scan, network scan, brute force, beaconing, and data exfiltration.
-4. Uses an XGBoost model as a second opinion, trained on independent labels.
-5. Writes deduplicated alerts with evidence, severity, and a recommended action.
-6. Evaluates rules and the model on held-out source hosts.
+Replay the sample capture:
 
-## Dataset
+```bash
+python -m jarvis_ids detect --input data/sample.pcap --out artifacts
+```
 
-The primary dataset is [`data/network_events.csv`](data/network_events.csv). It is a generated lab dataset with independent labels. It is useful for pipeline testing, not as proof of production detection performance.
+Capture live traffic. This needs packet-capture support on the machine, such as Npcap on Windows:
+
+```bash
+python -m jarvis_ids capture --seconds 30 --out artifacts
+```
+
+## Alert triage
+
+```bash
+python -m jarvis_ids alerts --status new
+python -m jarvis_ids update-alert ALERT-0001 --status investigating --notes "checking host"
+```
+
+Dashboard statuses are `new`, `investigating`, `false_positive`, and `closed`.
+
+## Data
+
+[`data/network_events.csv`](data/network_events.csv) is a labeled lab dataset used to train and evaluate the system. [`data/sample.pcap`](data/sample.pcap) is the same traffic exported as packets. [`data/legacy_network_events.csv`](data/legacy_network_events.csv) is the original 4-column sample.
 
 | Column | Meaning |
 | --- | --- |
@@ -31,11 +58,9 @@ The primary dataset is [`data/network_events.csv`](data/network_events.csv). It 
 | `bytes` | Bytes transferred |
 | `packets` | Packet count |
 | `duration_ms` | Flow duration |
-| `label` | Independent scenario label used only for evaluation |
+| `label` | Independent label used only for evaluation |
 
-The original 4-column sample is kept as [`data/legacy_network_events.csv`](data/legacy_network_events.csv). The loader still accepts that older format, but beaconing then falls back to repeated small connections because intervals cannot be measured.
-
-Regenerate the labeled dataset with:
+Regenerate the lab dataset and sample PCAP with:
 
 ```bash
 python -m jarvis_ids.generate_data
@@ -43,7 +68,7 @@ python -m jarvis_ids.generate_data
 
 ## Detection
 
-Rules run on each source and 5-minute window:
+Rules run per source IP and time window. Thresholds live in [`config/default.json`](config/default.json).
 
 | Attack Type | Detection Concept |
 | --- | --- |
@@ -52,62 +77,33 @@ Rules run on each source and 5-minute window:
 | `brute_force` | Repeated larger transfers to one destination and port |
 | `beaconing` | Repeated small connections with regular intervals |
 | `data_exfiltration` | Large transfers and high total bytes to few destinations |
-| `normal` | Activity that does not match the current rules |
+| `anomaly` | Traffic that does not match a named rule but differs from the capture baseline |
 
-Each alert includes the counts that triggered the rule, for example unique ports, destination spread, or interval regularity.
+Each alert includes the evidence that triggered it.
 
 ## Evaluation
 
-Evaluation splits by `src_ip`, so the same host cannot appear in both train and test. Labels come from the dataset, not from the detector.
+Evaluation splits by `src_ip` so the same host cannot appear in both train and test. Labels come from the dataset, not from the detector. Results are written to `artifacts/evaluation.json`.
 
-The current generated dataset is intentionally separable, so high scores show that the pipeline recovers the lab scenarios. They do not show production IDS performance on real networks.
-
-Results are written to `artifacts/evaluation.json`.
-
-## How to run
-
-```bash
-python -m pip install -r requirements.txt
-python -m jarvis_ids evaluate --input data/network_events.csv --out artifacts
-python -m jarvis_ids detect --input data/network_events.csv --out artifacts
-streamlit run dashboard/app.py
-```
-
-The notebook [`JARVIS-IDS.ipynb`](JARVIS-IDS.ipynb) calls the same pipeline.
-
-```bash
-jupyter notebook JARVIS-IDS.ipynb
-```
-
-Run tests with:
-
-```bash
-python -m pytest
-```
+The included dataset is lab traffic. Scores describe performance on that dataset. Real-network performance depends on the capture you run through the system.
 
 ## Project structure
 
 ```text
 JARVIS-IDS/
-├── jarvis_ids/              Detection package and CLI
-├── dashboard/app.py         Streamlit alert dashboard
-├── data/                    Labeled and legacy datasets
-├── tests/                   Pipeline and rule tests
-├── JARVIS-IDS.ipynb         Notebook demo
+├── jarvis_ids/           Detection engine, capture, storage, CLI
+├── dashboard/app.py      Alert triage dashboard
+├── config/default.json   Thresholds, allowlist, database path
+├── data/                 Lab CSV, sample PCAP, legacy sample
+├── tests/                Engine and workflow tests
+├── JARVIS-IDS.ipynb      Notebook entry point
 ├── requirements.txt
 ├── LICENSE
 └── README.md
 ```
 
-After a run, `artifacts/` contains alerts, detections, the trained model, and evaluation output. That folder is gitignored.
+## Tests
 
-## Limitations
-
-- The primary dataset is synthetic.
-- There is no live packet capture or payload inspection.
-- Thresholds are tuned for the lab scenarios and still need validation on real telemetry.
-- The model is a second opinion, not a replacement for the rules.
-
-## Status
-
-JARVIS-IDS is a finished prototype for replay-based detection, explainable alerts, host-level evaluation, and local dashboard triage.
+```bash
+python -m pytest
+```

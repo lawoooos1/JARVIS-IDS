@@ -1,0 +1,28 @@
+{
+  "window": "5min",
+  "database": "artifacts/jarvis_ids.db",
+  "allowlist_src": ["10.10.1.1"],
+  "suspicious_ports": [23, 445, 3389, 4444, 5555],
+  "thresholds": {
+    "exfil_max_bytes": 8000,
+    "exfil_bytes_sum": 15000,
+    "exfil_max_dst": 2,
+    "scan_min_dst": 4,
+    "scan_max_ports": 2,
+    "scan_max_avg_bytes": 500,
+    "scan_min_events": 4,
+    "port_scan_min_ports": 6,
+    "port_scan_min_events": 6,
+    "port_scan_max_avg_bytes": 500,
+    "port_scan_max_dst": 2,
+    "brute_min_events": 6,
+    "brute_min_avg_bytes": 500,
+    "beacon_min_events": 6,
+    "beacon_max_avg_bytes": 300,
+    "beacon_max_interval_cv": 0.35
+  },
+  "anomaly": {
+    "enabled": true,
+    "contamination": 0.08
+  }
+}

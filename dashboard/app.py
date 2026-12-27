@@ -3,35 +3,71 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from jarvis_ids.config import load_config
+from jarvis_ids.evaluate import evaluate_dataset
+from jarvis_ids.pipeline import detect_events
+from jarvis_ids.store import load_alerts, update_alert
+
+CONFIG = load_config()
 ARTIFACTS = Path("artifacts")
-ALERTS_PATH = ARTIFACTS / "alerts.csv"
+DB_PATH = Path(CONFIG.get("database", "artifacts/jarvis_ids.db"))
 EVAL_PATH = ARTIFACTS / "evaluation.json"
 
 st.set_page_config(page_title="JARVIS-IDS", layout="wide")
 st.title("JARVIS-IDS")
-st.caption("Behavior-based network threat triage")
+st.caption("Network intrusion detection and alert triage")
 
-if not ALERTS_PATH.exists():
-    st.warning("No alerts found. Run `python -m jarvis_ids detect` first.")
+with st.sidebar:
+    st.header("Run")
+    input_path = st.text_input("Input CSV or PCAP", "data/network_events.csv")
+    if st.button("Evaluate and detect"):
+        evaluate_dataset(input_path, ARTIFACTS)
+        detect_events(input_path, ARTIFACTS)
+        st.success("Detection run complete.")
+    status_filter = st.selectbox(
+        "Status",
+        ["all", "new", "investigating", "false_positive", "closed"],
+    )
+    severity_filter = st.selectbox(
+        "Severity",
+        ["all", "critical", "high", "medium", "low"],
+    )
+
+if not DB_PATH.exists() and not (ARTIFACTS / "alerts.csv").exists():
+    st.warning("No alerts yet. Run detection from the sidebar or with `python -m jarvis_ids run`.")
     st.stop()
 
-alerts = pd.read_csv(ALERTS_PATH)
-st.metric("Alerts", len(alerts))
+alerts = load_alerts(DB_PATH) if DB_PATH.exists() else pd.read_csv(ARTIFACTS / "alerts.csv")
+if status_filter != "all" and "status" in alerts.columns:
+    alerts = alerts[alerts["status"] == status_filter]
+if severity_filter != "all":
+    alerts = alerts[alerts["severity"] == severity_filter]
 
-left, mid, right = st.columns(3)
-left.metric("Critical", int((alerts["severity"] == "critical").sum()) if not alerts.empty else 0)
-mid.metric("High", int((alerts["severity"] == "high").sum()) if not alerts.empty else 0)
-right.metric("Medium", int((alerts["severity"] == "medium").sum()) if not alerts.empty else 0)
+c1, c2, c3, c4 = st.columns(4)
+c1.metric("Alerts", len(alerts))
+c2.metric("Critical", int((alerts["severity"] == "critical").sum()) if not alerts.empty else 0)
+c3.metric("High", int((alerts["severity"] == "high").sum()) if not alerts.empty else 0)
+c4.metric("Open", int((alerts.get("status", pd.Series(dtype=str)) == "new").sum()) if not alerts.empty else 0)
 
 if alerts.empty:
-    st.info("No attack alerts in the latest run.")
+    st.info("No alerts match the current filters.")
 else:
-    st.subheader("Severity")
-    st.bar_chart(alerts["severity"].value_counts())
-    st.subheader("Attack types")
-    st.bar_chart(alerts["attack_type"].value_counts())
-    st.subheader("Alert details")
+    left, right = st.columns(2)
+    left.subheader("Severity")
+    left.bar_chart(alerts["severity"].value_counts())
+    right.subheader("Attack types")
+    right.bar_chart(alerts["attack_type"].value_counts())
+    st.subheader("Alert queue")
     st.dataframe(alerts, use_container_width=True)
+
+    st.subheader("Update alert")
+    alert_id = st.selectbox("Alert", alerts["alert_id"].tolist())
+    new_status = st.selectbox("New status", ["new", "investigating", "false_positive", "closed"])
+    notes = st.text_area("Notes")
+    if st.button("Save status"):
+        update_alert(DB_PATH, alert_id, new_status, notes)
+        st.success(f"{alert_id} updated.")
+        st.rerun()
 
 if EVAL_PATH.exists():
     st.subheader("Held-out host evaluation")

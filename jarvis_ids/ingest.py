@@ -9,12 +9,17 @@ OPTIONAL_COLUMNS = ("timestamp", "protocol", "packets", "duration_ms", "label")
 
 
 def load_events(path: str | Path) -> pd.DataFrame:
-    """Load a CSV of network events and normalize column types."""
+    """Load CSV or PCAP events and normalize column types."""
     csv_path = Path(path)
     if not csv_path.exists():
         raise FileNotFoundError(f"Event file not found: {csv_path}")
 
-    df = pd.read_csv(csv_path, sep=None, engine="python")
+    if csv_path.suffix.lower() in {".pcap", ".pcapng", ".cap"}:
+        from jarvis_ids.pcap import read_pcap
+
+        df = read_pcap(csv_path)
+    else:
+        df = pd.read_csv(csv_path, sep=None, engine="python")
     df.columns = [str(col).strip() for col in df.columns]
 
     missing = [col for col in REQUIRED_COLUMNS if col not in df.columns]
