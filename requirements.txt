@@ -5,3 +5,5 @@ xgboost
 matplotlib
 jupyter
 joblib
+streamlit
+pytest
