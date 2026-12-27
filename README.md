@@ -105,6 +105,9 @@ The current experiment includes:
 * Classification report
 * Confusion matrix
 * Feature importance analysis
+* Prediction confidence scores
+* Alert severity and recommended analyst actions
+* Export of the trained model, label encoder, and dashboard CSV
 
 The machine-learning component is currently **experimental**.
 
@@ -200,6 +203,7 @@ JARVIS-IDS/
 ├── JARVIS-IDS.ipynb
 ├── network_events.csv
 ├── requirements.txt
+├── LICENSE
 └── README.md
 ```
 
@@ -223,7 +227,13 @@ jupyter notebook JARVIS-IDS.ipynb
 
 Run the notebook from the beginning.
 
-The notebook expects `network_events.csv` to be located in the same directory.
+The notebook expects `network_events.csv` to be located in the same directory. The loader accepts either comma-separated or tab-separated files with the columns `src_ip`, `dst_ip`, `port`, and `bytes`.
+
+After a successful run, exported files are written to an `artifacts/` folder:
+
+* `xgboost_model.pkl`
+* `label_encoder.pkl`
+* `dashboard_data.csv`
 
 ---
 
@@ -231,9 +241,11 @@ The notebook expects `network_events.csv` to be located in the same directory.
 
 * Python
 * Pandas
+* NumPy
 * Scikit-learn
 * XGBoost
 * Matplotlib
+* Joblib
 * Jupyter Notebook
 
 ---
@@ -242,7 +254,7 @@ The notebook expects `network_events.csv` to be located in the same directory.
 
 **Status: Active Development**
 
-JARVIS-IDS currently establishes a behavior-based network threat detection pipeline, explainable attack classification, engineered behavioral features, and an XGBoost baseline.
+JARVIS-IDS currently establishes a behavior-based network threat detection pipeline, explainable attack classification, engineered behavioral features, an XGBoost baseline, confidence-scored alerts, and model artifact export.
 
 The next stage focuses on improving the dataset, validation methodology, temporal analysis, and separation between heuristic detection and machine-learning evaluation.
 
