@@ -2,4 +2,14 @@ artifacts/
 .ipynb_checkpoints/
 __pycache__/
 .pytest_cache/
+*.py[cod]
 *.db
+.venv/
+venv/
+.env
+data/live_events.csv
+dist/
+build/
+*.egg-info/
+.coverage
+htmlcov/

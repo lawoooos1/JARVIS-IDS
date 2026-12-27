@@ -48,6 +48,14 @@ def _aggregate(group: pd.DataFrame) -> pd.Series:
             "avg_duration_ms": float(group["duration_ms"].mean()),
             "interval_cv": interval_cv,
             "median_interval_s": median_interval_s,
+            "unique_paths": int(
+                group.loc[group["http_path"].fillna("") != "", "http_path"].nunique()
+            )
+            if "http_path" in group.columns
+            else 0,
+            "auth_failures": int(pd.to_numeric(group["http_status"], errors="coerce").fillna(0).isin([401, 403]).sum())
+            if "http_status" in group.columns
+            else 0,
             "first_seen": group["timestamp"].min(),
             "last_seen": group["timestamp"].max(),
         }

@@ -19,7 +19,18 @@
     "brute_min_avg_bytes": 500,
     "beacon_min_events": 6,
     "beacon_max_avg_bytes": 300,
-    "beacon_max_interval_cv": 0.35
+    "beacon_max_interval_cv": 0.35,
+    "web_brute_min_failures": 6,
+    "web_scan_min_paths": 8,
+    "web_scan_min_events": 8
+  },
+  "watch": {
+    "host": "127.0.0.1",
+    "port": 8787,
+    "token": "",
+    "site_host": "website",
+    "events_file": "data/live_events.csv",
+    "interval_seconds": 5
   },
   "anomaly": {
     "enabled": true,

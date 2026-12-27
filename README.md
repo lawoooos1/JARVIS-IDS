@@ -1,52 +1,95 @@
 # JARVIS-IDS
 
-JARVIS-IDS is a local network intrusion detection system. It ingests CSV or PCAP traffic, scores host behavior in time windows, raises explainable alerts, stores those alerts for triage, and evaluates detection on held-out hosts.
+JARVIS-IDS is a local intrusion detection system. It watches network captures and live website traffic, raises explainable alerts, and gives you a dashboard for triage.
 
-## Capabilities
+Use it to:
 
-- CSV and PCAP ingest
-- Live capture to PCAP, then detection
-- Allowlists and configurable thresholds
-- Rule detection for port scan, network scan, brute force, beaconing, and data exfiltration
-- Signature hits for suspicious ports
-- Anomaly detection for traffic that does not match a named rule
-- Model comparison across XGBoost, random forest, and logistic regression
-- SQLite alert store with status workflow
-- Streamlit triage dashboard
-- Host-level evaluation against independent labels
+- Replay a CSV or PCAP and inspect detections
+- Keep checking a website in real time
+- Review, investigate, and close alerts
 
-## Quick start
+## Install
+
+Python 3.10 or newer is required.
 
 ```bash
-python -m pip install -r requirements.txt
-python -m jarvis_ids run --input data/network_events.csv --out artifacts
-streamlit run dashboard/app.py
+git clone https://github.com/lawoooos1/JARVIS-IDS.git
+cd JARVIS-IDS
+python -m pip install -e .
 ```
 
-Replay the sample capture:
+Run every command from the repository root.
+
+## Try the included lab traffic
 
 ```bash
-python -m jarvis_ids detect --input data/sample.pcap --out artifacts
+jarvis-ids run --input data/network_events.csv --out artifacts
+jarvis-ids dashboard
 ```
 
-Capture live traffic. This needs packet-capture support on the machine, such as Npcap on Windows:
+Open [http://localhost:8501](http://localhost:8501). The lab file is labeled sample traffic for evaluation. It is not a live capture from your network.
+
+Replay the sample PCAP:
 
 ```bash
-python -m jarvis_ids capture --seconds 30 --out artifacts
+jarvis-ids detect --input data/sample.pcap --out artifacts
 ```
 
-## Alert triage
+## Watch a website in real time
+
+Start the watcher and the dashboard in two terminals:
 
 ```bash
-python -m jarvis_ids alerts --status new
-python -m jarvis_ids update-alert ALERT-0001 --status investigating --notes "checking host"
+jarvis-ids watch
+jarvis-ids dashboard
+```
+
+The watcher listens on `http://127.0.0.1:8787/event`. The dashboard refreshes every 5 seconds.
+
+Send a sample burst to confirm the connection:
+
+```bash
+python examples/simulate_website.py
+```
+
+Then connect the real site. From the website server, POST each request:
+
+```bash
+curl -X POST http://127.0.0.1:8787/event -H "Content-Type: application/json" -d "{\"src_ip\":\"203.0.113.10\",\"path\":\"/login\",\"method\":\"POST\",\"status\":401,\"bytes\":180}"
+```
+
+Ready-made hooks:
+
+- Express: [`examples/express.js`](examples/express.js)
+- PHP: [`examples/php-hook.php`](examples/php-hook.php)
+
+Send events from the server. The watcher binds to localhost, so the site and JARVIS-IDS need to run on the same machine unless you change `watch.host` in [`config/default.json`](config/default.json) and set a `token`.
+
+JARVIS-IDS looks for:
+
+- `web_scan`: one visitor requesting many different paths
+- `web_brute_force`: repeated `401` or `403` responses
+
+## Capture live packets
+
+This needs packet-capture support, such as Npcap on Windows:
+
+```bash
+jarvis-ids capture --seconds 30 --out artifacts
+```
+
+## Triage alerts
+
+```bash
+jarvis-ids alerts --status new
+jarvis-ids update-alert ALERT-32526A29 --status investigating --notes "checking host"
 ```
 
 Dashboard statuses are `new`, `investigating`, `false_positive`, and `closed`.
 
 ## Data
 
-[`data/network_events.csv`](data/network_events.csv) is a labeled lab dataset used to train and evaluate the system. [`data/sample.pcap`](data/sample.pcap) is the same traffic exported as packets. [`data/legacy_network_events.csv`](data/legacy_network_events.csv) is the original 4-column sample.
+[`data/network_events.csv`](data/network_events.csv) is the labeled lab dataset. [`data/sample.pcap`](data/sample.pcap) is the same traffic exported as packets.
 
 | Column | Meaning |
 | --- | --- |
@@ -58,6 +101,9 @@ Dashboard statuses are `new`, `investigating`, `false_positive`, and `closed`.
 | `bytes` | Bytes transferred |
 | `packets` | Packet count |
 | `duration_ms` | Flow duration |
+| `http_path` | Website path, when the event came from a site |
+| `http_method` | HTTP method |
+| `http_status` | HTTP status code |
 | `label` | Independent label used only for evaluation |
 
 Regenerate the lab dataset and sample PCAP with:
@@ -70,12 +116,14 @@ python -m jarvis_ids.generate_data
 
 Rules run per source IP and time window. Thresholds live in [`config/default.json`](config/default.json).
 
-| Attack Type | Detection Concept |
+| Attack type | Detection concept |
 | --- | --- |
 | `port_scan` | Many unique ports, few destinations, small transfers |
 | `network_scan` | Many unique destinations, few ports, small transfers |
 | `brute_force` | Repeated larger transfers to one destination and port |
 | `beaconing` | Repeated small connections with regular intervals |
+| `web_scan` | One visitor requesting many different website paths |
+| `web_brute_force` | Repeated failed login or forbidden responses |
 | `data_exfiltration` | Large transfers and high total bytes to few destinations |
 | `anomaly` | Traffic that does not match a named rule but differs from the capture baseline |
 
@@ -83,20 +131,25 @@ Each alert includes the evidence that triggered it.
 
 ## Evaluation
 
+```bash
+jarvis-ids evaluate --input data/network_events.csv --out artifacts
+```
+
 Evaluation splits by `src_ip` so the same host cannot appear in both train and test. Labels come from the dataset, not from the detector. Results are written to `artifacts/evaluation.json`.
 
-The included dataset is lab traffic. Scores describe performance on that dataset. Real-network performance depends on the capture you run through the system.
+The included dataset is lab traffic. Scores describe performance on that dataset.
 
-## Project structure
+## Project layout
 
 ```text
 JARVIS-IDS/
-├── jarvis_ids/           Detection engine, capture, storage, CLI
+├── jarvis_ids/           Detection engine, watcher, capture, CLI
 ├── dashboard/app.py      Alert triage dashboard
-├── config/default.json   Thresholds, allowlist, database path
-├── data/                 Lab CSV, sample PCAP, legacy sample
+├── examples/             Website hooks and a sample traffic sender
+├── config/default.json   Thresholds, allowlist, watcher settings
+├── data/                 Lab CSV and sample PCAP
 ├── tests/                Engine and workflow tests
-├── JARVIS-IDS.ipynb      Notebook entry point
+├── pyproject.toml
 ├── requirements.txt
 ├── LICENSE
 └── README.md
@@ -105,5 +158,10 @@ JARVIS-IDS/
 ## Tests
 
 ```bash
+python -m pip install -e ".[dev]"
 python -m pytest
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

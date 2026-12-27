@@ -68,6 +68,23 @@ def load_events(path: str | Path) -> pd.DataFrame:
     else:
         events["label"] = pd.NA
 
+    if "http_path" not in events.columns:
+        events["http_path"] = ""
+    else:
+        events["http_path"] = events["http_path"].fillna("").astype(str)
+
+    if "http_method" not in events.columns:
+        events["http_method"] = ""
+    else:
+        events["http_method"] = events["http_method"].fillna("").astype(str)
+
+    if "http_status" not in events.columns:
+        events["http_status"] = 0
+    else:
+        events["http_status"] = (
+            pd.to_numeric(events["http_status"], errors="coerce").fillna(0).astype(int)
+        )
+
     return events
 
 

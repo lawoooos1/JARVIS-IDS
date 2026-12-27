@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 from jarvis_ids.capture import capture_live
@@ -9,11 +11,12 @@ from jarvis_ids.config import load_config
 from jarvis_ids.evaluate import evaluate_dataset
 from jarvis_ids.pipeline import detect_events
 from jarvis_ids.store import load_alerts, update_alert
+from jarvis_ids.watch import serve_watch
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="jarvis_ids",
+        prog="jarvis-ids",
         description="JARVIS-IDS network intrusion detection and alert triage",
     )
     parser.add_argument("--config", default="config/default.json")
@@ -30,6 +33,12 @@ def build_parser() -> argparse.ArgumentParser:
     run = sub.add_parser("run", help="Evaluate, detect, and prepare the dashboard")
     run.add_argument("--input", default="data/network_events.csv")
     run.add_argument("--out", default="artifacts")
+
+    watch = sub.add_parser("watch", help="Keep checking website events in real time")
+    watch.add_argument("--out", default="artifacts")
+
+    dashboard = sub.add_parser("dashboard", help="Open the alert triage dashboard")
+    dashboard.add_argument("--port", type=int, default=8501)
 
     capture = sub.add_parser("capture", help="Capture live traffic to a PCAP, then detect")
     capture.add_argument("--seconds", type=int, default=30)
@@ -82,8 +91,30 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Rule macro F1:  {evaluation['rules']['macro_f1']:.3f}")
         print(f"Model:          {evaluation['selected_model']}")
         print(f"Alerts:         {len(result['alerts'])}")
-        print("Open the dashboard with: streamlit run dashboard/app.py")
+        print("Open the dashboard with: jarvis-ids dashboard")
         return
+
+    if args.command == "watch":
+        serve_watch(args.config, args.out)
+        return
+
+    if args.command == "dashboard":
+        app = Path("dashboard/app.py")
+        if not app.exists():
+            raise SystemExit("dashboard/app.py was not found. Run this command from the repository root.")
+        raise SystemExit(
+            subprocess.call(
+                [
+                    sys.executable,
+                    "-m",
+                    "streamlit",
+                    "run",
+                    str(app),
+                    "--server.port",
+                    str(args.port),
+                ]
+            )
+        )
 
     if args.command == "capture":
         pcap_path = capture_live(args.seconds, args.pcap, args.iface)

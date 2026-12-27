@@ -57,7 +57,10 @@ def detect_events(
     sources.to_csv(output / "source_summary.csv", index=False)
     alerts.to_csv(output / "alerts.csv", index=False)
     alerts.to_csv(output / "dashboard_data.csv", index=False)
-    replace_alerts(config.get("database", output / "jarvis_ids.db"), alerts, str(input_path), len(events))
+    database = Path(config.get("database", output / "jarvis_ids.db"))
+    if output.resolve() != Path("artifacts").resolve():
+        database = output / "jarvis_ids.db"
+    replace_alerts(database, alerts, str(input_path), len(events))
     return {
         "events": events,
         "windows": windows,

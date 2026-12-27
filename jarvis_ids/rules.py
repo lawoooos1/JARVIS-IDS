@@ -10,6 +10,8 @@ ATTACK_TYPES = (
     "port_scan",
     "brute_force",
     "beaconing",
+    "web_scan",
+    "web_brute_force",
     "anomaly",
     "normal",
 )
@@ -21,6 +23,8 @@ SEVERITY_RANK = {
     "port_scan": 1,
     "network_scan": 1,
     "brute_force": 2,
+    "web_brute_force": 2,
+    "web_scan": 1,
     "data_exfiltration": 3,
 }
 
@@ -95,6 +99,24 @@ def classify_features(features: pd.DataFrame, timed: bool, config: dict | None =
             reason = [
                 f"{int(series['event_count'])} repeated attempts to one destination",
                 f"Average bytes {int(series['avg_bytes'])}",
+            ]
+        elif (
+            int(series.get("auth_failures") or 0) >= thresholds.get("web_brute_min_failures", 6)
+            and series["unique_dst"] <= 2
+        ):
+            attack = "web_brute_force"
+            reason = [
+                f"{int(series.get('auth_failures') or 0)} failed login or forbidden responses",
+                f"{int(series['event_count'])} requests from the same source",
+            ]
+        elif (
+            int(series.get("unique_paths") or 0) >= thresholds.get("web_scan_min_paths", 8)
+            and series["event_count"] >= thresholds.get("web_scan_min_events", 8)
+        ):
+            attack = "web_scan"
+            reason = [
+                f"Requested {int(series.get('unique_paths') or 0)} different paths",
+                f"{int(series['event_count'])} requests from the same source",
             ]
         elif _beaconing(series, timed, thresholds):
             attack = "beaconing"

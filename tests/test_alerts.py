@@ -32,5 +32,5 @@ def test_alerts_are_deduplicated():
     )
     alerts = build_alerts(detections)
     assert len(alerts) == 1
-    assert alerts.iloc[0]["alert_id"] == "ALERT-0001"
+    assert str(alerts.iloc[0]["alert_id"]).startswith("ALERT-")
     assert "8 unique ports" in alerts.iloc[0]["evidence"]

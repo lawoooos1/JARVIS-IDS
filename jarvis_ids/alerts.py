@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+
 import pandas as pd
 
 SEVERITY_MAP = {
@@ -10,6 +12,8 @@ SEVERITY_MAP = {
     "port_scan": "medium",
     "network_scan": "medium",
     "data_exfiltration": "critical",
+    "web_scan": "medium",
+    "web_brute_force": "high",
 }
 
 RESPONSE_MAP = {
@@ -20,6 +24,8 @@ RESPONSE_MAP = {
     "port_scan": "Inspect source IP and contacted ports.",
     "network_scan": "Investigate destination IP scanning activity.",
     "data_exfiltration": "Investigate outbound data transfer immediately.",
+    "web_scan": "Inspect the source IP and the paths it requested.",
+    "web_brute_force": "Investigate repeated failed login attempts.",
 }
 
 ALERT_COLUMNS = [
@@ -65,9 +71,15 @@ def build_alerts(detections: pd.DataFrame) -> pd.DataFrame:
             lambda items: "; ".join(items) if isinstance(items, list) else str(items)
         )
 
+    alert_ids = []
+    for row in flagged.itertuples(index=False):
+        key = f"{row.src_ip}|{row.attack_type}|{row.window_start}"
+        digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:8].upper()
+        alert_ids.append(f"ALERT-{digest}")
+
     alerts = pd.DataFrame(
         {
-            "alert_id": [f"ALERT-{i:04d}" for i in range(1, len(flagged) + 1)],
+            "alert_id": alert_ids,
             "timestamp": flagged["window_start"].where(
                 flagged["window_start"].notna(), flagged.get("first_seen")
             ),

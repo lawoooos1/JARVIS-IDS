@@ -28,8 +28,19 @@ FALLBACK_CONFIG = {
         "beacon_min_events": 6,
         "beacon_max_avg_bytes": 300,
         "beacon_max_interval_cv": 0.35,
+        "web_brute_min_failures": 6,
+        "web_scan_min_paths": 8,
+        "web_scan_min_events": 8,
     },
     "anomaly": {"enabled": True, "contamination": 0.08},
+    "watch": {
+        "host": "127.0.0.1",
+        "port": 8787,
+        "token": "",
+        "site_host": "website",
+        "events_file": "data/live_events.csv",
+        "interval_seconds": 5,
+    },
 }
 
 
@@ -38,7 +49,8 @@ def load_config(path: str | Path | None = None) -> dict:
     config_path = Path(path) if path else DEFAULT_CONFIG_PATH
     if config_path.exists():
         loaded = json.loads(config_path.read_text(encoding="utf-8"))
-        config.update({k: v for k, v in loaded.items() if k not in {"thresholds", "anomaly"}})
+        config.update({k: v for k, v in loaded.items() if k not in {"thresholds", "anomaly", "watch"}})
         config["thresholds"].update(loaded.get("thresholds", {}))
         config["anomaly"].update(loaded.get("anomaly", {}))
+        config["watch"].update(loaded.get("watch", {}))
     return config

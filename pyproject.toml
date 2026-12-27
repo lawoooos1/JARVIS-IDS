@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jarvis-ids"
+version = "1.1.0"
+description = "Local intrusion detection for network captures and live website traffic"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "lawandd" }]
+keywords = ["ids", "intrusion-detection", "security", "network", "streamlit"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Information Technology",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+dependencies = [
+  "pandas",
+  "numpy",
+  "scikit-learn",
+  "xgboost",
+  "joblib",
+  "streamlit",
+  "scapy",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+jarvis-ids = "jarvis_ids.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/lawoooos1/JARVIS-IDS"
+Repository = "https://github.com/lawoooos1/JARVIS-IDS"
+
+[tool.setuptools.packages.find]
+include = ["jarvis_ids*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
