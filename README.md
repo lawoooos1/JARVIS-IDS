@@ -1,6 +1,6 @@
 # JARVIS-IDS
 
-JARVIS-IDS is a local intrusion detection system. It watches network captures and live website traffic, raises explainable alerts, and gives you a dashboard for triage.
+JARVIS-IDS is a local IDS learning and triage project. It analyzes saved network captures and can monitor website request metadata sent by a server-side integration. It is not a production security control.
 
 Use it to:
 
@@ -44,7 +44,7 @@ jarvis-ids watch
 jarvis-ids dashboard
 ```
 
-The watcher listens on `http://127.0.0.1:8787/event`. The dashboard refreshes every 5 seconds.
+The watcher listens on `http://127.0.0.1:8787/event`. The dashboard refreshes every 5 seconds. Website monitoring means the website server sends request metadata; JARVIS-IDS does not inspect a remote website just from its URL.
 
 Send a sample burst to confirm the connection:
 
@@ -63,7 +63,7 @@ Ready-made hooks:
 - Express: [`examples/express.js`](examples/express.js)
 - PHP: [`examples/php-hook.php`](examples/php-hook.php)
 
-Send events from the server. The watcher binds to localhost, so the site and JARVIS-IDS need to run on the same machine unless you change `watch.host` in [`config/default.json`](config/default.json) and set a `token`.
+Send events from the server. The watcher binds to localhost by default, so the site and JARVIS-IDS need to run on the same machine. A non-local bind is rejected unless `watch.token` is set. Use a private network and a strong token; this basic HTTP endpoint does not provide TLS. Do not expose it directly to the public internet.
 
 JARVIS-IDS looks for:
 
@@ -72,7 +72,7 @@ JARVIS-IDS looks for:
 
 ## Capture live packets
 
-This needs packet-capture support, such as Npcap on Windows:
+This captures for a fixed interval, then analyzes the saved PCAP; it is not an always-on sensor. It needs packet-capture support, such as Npcap on Windows:
 
 ```bash
 jarvis-ids capture --seconds 30 --out artifacts
@@ -137,7 +137,14 @@ jarvis-ids evaluate --input data/network_events.csv --out artifacts
 
 Evaluation splits by `src_ip` so the same host cannot appear in both train and test. Labels come from the dataset, not from the detector. Results are written to `artifacts/evaluation.json`.
 
-The included dataset is lab traffic. Scores describe performance on that dataset.
+The included dataset is generated lab traffic. Scores describe performance on those scenarios and do not establish real-world detection rates. Thresholds need tuning and evaluation against traffic representative of the intended environment.
+
+## Known limits
+
+- Live website monitoring requires a server-side hook and sees only the metadata that hook sends.
+- Packet capture is a finite capture followed by batch analysis.
+- The watcher is a small local service, not a hardened internet-facing API. Keep it on loopback or a trusted private network.
+- Detection rules and model scores are educational signals. Investigate alerts; do not use them as automatic proof of compromise.
 
 ## Project layout
 

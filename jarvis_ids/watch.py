@@ -24,6 +24,7 @@ EVENT_FIELDS = [
     "http_path",
     "http_status",
 ]
+MAX_EVENT_BYTES = 16 * 1024
 
 
 class LiveMonitor:
@@ -40,6 +41,8 @@ class LiveMonitor:
                 csv.DictWriter(handle, fieldnames=EVENT_FIELDS).writeheader()
 
     def append_event(self, payload: dict) -> dict:
+        if not isinstance(payload, dict):
+            raise ValueError("event payload must be a JSON object")
         event = {
             "timestamp": payload.get("timestamp")
             or datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
@@ -81,11 +84,33 @@ def _authorized(handler: BaseHTTPRequestHandler, token: str) -> bool:
     return handler.headers.get("X-Jarvis-Token") == token
 
 
+def _read_event_request(handler: BaseHTTPRequestHandler, monitor: LiveMonitor, token: str) -> tuple[int, dict]:
+    if not _authorized(handler, token):
+        return 401, {"error": "unauthorized"}
+    try:
+        length = int(handler.headers.get("Content-Length", "0"))
+    except ValueError:
+        return 400, {"error": "invalid content length"}
+    if length < 1:
+        return 400, {"error": "request body is required"}
+    if length > MAX_EVENT_BYTES:
+        return 413, {"error": "event payload too large"}
+    try:
+        payload = json.loads(handler.rfile.read(length))
+        event = monitor.append_event(payload)
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError, TypeError, OverflowError):
+        return 400, {"error": "invalid event payload"}
+    return 202, {"accepted": True, "event": event}
+
+
 def serve_watch(config_path: str | None = None, out_dir: str = "artifacts") -> None:
     config = load_config(config_path)
     watch = config.get("watch", {})
     monitor = LiveMonitor(config, out_dir=out_dir)
     token = str(watch.get("token") or "")
+    host = str(watch.get("host", "127.0.0.1"))
+    if host not in {"127.0.0.1", "localhost", "::1"} and not token:
+        raise ValueError("watch.token is required when watch.host is not a loopback address")
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -109,17 +134,8 @@ def serve_watch(config_path: str | None = None, out_dir: str = "artifacts") -> N
             if self.path != "/event":
                 self._send(404, {"error": "not found"})
                 return
-            if not _authorized(self, token):
-                self._send(401, {"error": "unauthorized"})
-                return
-            length = int(self.headers.get("Content-Length", "0"))
-            try:
-                payload = json.loads(self.rfile.read(length) or b"{}")
-            except json.JSONDecodeError:
-                self._send(400, {"error": "invalid json"})
-                return
-            event = monitor.append_event(payload)
-            self._send(202, {"accepted": True, "event": event})
+            status, response = _read_event_request(self, monitor, token)
+            self._send(status, response)
 
     def loop():
         interval = float(watch.get("interval_seconds", 5))
@@ -134,7 +150,6 @@ def serve_watch(config_path: str | None = None, out_dir: str = "artifacts") -> N
 
     thread = threading.Thread(target=loop, daemon=True)
     thread.start()
-    host = str(watch.get("host", "127.0.0.1"))
     port = int(watch.get("port", 8787))
     server = ThreadingHTTPServer((host, port), Handler)
     print(f"JARVIS-IDS is watching. Send website events to http://{host}:{port}/event")
